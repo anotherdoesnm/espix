@@ -68,6 +68,13 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A container job does not run the image's entrypoint, so IDF's tools
+          # (cmake, the toolchain) are not on PATH. release.sh runs the factory
+          # apps build directly from this shell, which needs cmake; source the
+          # same environment the entrypoint would have set up.
+          set +u
+          . /opt/esp/idf/export.sh > /dev/null 2>&1
+          set -u
           # Same pipeline as a release (kernel, loader, apps, merged full image),
           # but --dry-run stops before pushing a tag or creating a release.
           ./tools/release.sh --dry-run 2>&1 | tee build.log
