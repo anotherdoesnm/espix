@@ -11,8 +11,6 @@ name: Build espix for Heltec WiFi LoRa 32 V3 (ESP32-S3 N8)
 on:
   push:
     branches: [build/heltec-v3-n8]
-    paths:
-      - .github/workflows/build-heltec-v3-n8.yml
   workflow_dispatch:
 
 permissions:
