@@ -26,6 +26,7 @@ idf_component_register(
         "app_fault_xtensa.S"
         "abi_resolver.c"
         "libc_so.c"
+        "atomic_fallback.c"
         "abi_fs.c"
         "ident.c"
         "cpu_acct.c"
