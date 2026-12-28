@@ -35,6 +35,7 @@ jobs:
       - name: Environment info
         shell: bash
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           {
             date -u
             echo "== tools/idf.sh --env"
@@ -66,6 +67,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Same pipeline as a release (kernel, loader, apps, merged full image),
@@ -100,6 +102,7 @@ jobs:
         shell: bash
         run: |
           set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cat env.log reconfigure.log build.log > espix-build-log.txt 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
