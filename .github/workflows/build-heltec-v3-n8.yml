@@ -1,0 +1,69 @@
+name: Build espix for Heltec WiFi LoRa 32 V3 (ESP32-S3 N8)
+
+# Builds the author's unverified 8 MB / no-PSRAM board configuration for the
+# Heltec WiFi LoRa 32 V3 and uploads one-file flash images as artifacts.
+# release.sh --dry-run runs the release pipeline but stops before pushing a tag
+# or touching GitHub releases, so nothing is published.
+
+on:
+  push:
+    branches: [build/heltec-v3-n8]
+    paths:
+      - .github/workflows/build-heltec-v3-n8.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heltec-v3-n8-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    container:
+      image: espressif/idf:v6.1.1
+    steps:
+      - name: Check out espix
+        uses: actions/checkout@v4
+
+      - name: Select ESP32-S3 and the N8 board file
+        shell: bash
+        run: |
+          tools/espix target s3
+          tools/espix board esp32s3-n8
+          tools/espix status
+
+      - name: Build firmware, loader, apps and flash images
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Same pipeline as a release (kernel, loader, apps, merged full image),
+          # but --dry-run stops before pushing a tag or creating a release.
+          ./tools/release.sh --dry-run
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd build-esp32s3
+          sha256sum espix-s3-full.bin espix-s3-minimal.bin espix-s3-ota.bin | tee SHA256SUMS
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: espix-esp32s3-n8-heltec-v3
+          path: |
+            build-esp32s3/espix-s3-full.bin
+            build-esp32s3/espix-s3-minimal.bin
+            build-esp32s3/espix-s3-ota.bin
+            build-esp32s3/espix-ota.json
+            build-esp32s3/espix-s3-files.tar
+            build-esp32s3/espix-s3-files.txt
+            build-esp32s3/espix-loader-s3.bin
+            build-esp32s3/SHA256SUMS
+            build-esp32s3/release-notes.md
+          if-no-files-found: error
