@@ -4,6 +4,9 @@ name: Build espix for Heltec WiFi LoRa 32 V3 (ESP32-S3 N8)
 # Heltec WiFi LoRa 32 V3 and uploads one-file flash images as artifacts.
 # release.sh --dry-run runs the release pipeline but stops before pushing a tag
 # or touching GitHub releases, so nothing is published.
+#
+# On every run the full build log is committed to the build-logs branch as
+# espix-build-log.txt so it can be read even when the job fails.
 
 on:
   push:
@@ -13,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: heltec-v3-n8-${{ github.ref }}
@@ -22,29 +25,52 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
     container:
       image: espressif/idf:v6.1.1
     steps:
       - name: Check out espix
         uses: actions/checkout@v4
 
+      - name: Environment info
+        shell: bash
+        run: |
+          {
+            date -u
+            echo "== tools/idf.sh --env"
+            tools/idf.sh --env 2>&1 || true
+            echo "== python"
+            command -v python3 || true
+            echo "IDF_PYTHON_ENV_PATH=${IDF_PYTHON_ENV_PATH:-}"
+            echo "IDF_PATH=${IDF_PATH:-}"
+            echo "IDF_TOOLS_PATH=${IDF_TOOLS_PATH:-}"
+            echo "== git"
+            git describe --tags --always 2>&1 || true
+            echo "== disk"
+            df -h .
+          } | tee env.log
+
       - name: Select ESP32-S3 and the N8 board file
         shell: bash
         run: |
-          tools/espix target s3
-          tools/espix board esp32s3-n8
-          tools/espix status
+          tools/espix target s3 2>&1 | tee -a env.log
+          tools/espix board esp32s3-n8 2>&1 | tee -a env.log
+          tools/espix status 2>&1 | tee -a env.log
+
+      - name: Configure
+        shell: bash
+        run: |
+          tools/idf.sh reconfigure 2>&1 | tee reconfigure.log
 
       - name: Build firmware, loader, apps and flash images
         shell: bash
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set -o pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Same pipeline as a release (kernel, loader, apps, merged full image),
           # but --dry-run stops before pushing a tag or creating a release.
-          ./tools/release.sh --dry-run
+          ./tools/release.sh --dry-run 2>&1 | tee build.log
 
       - name: Checksums
         shell: bash
@@ -53,6 +79,7 @@ jobs:
           sha256sum espix-s3-full.bin espix-s3-minimal.bin espix-s3-ota.bin | tee SHA256SUMS
 
       - name: Upload firmware artifacts
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: espix-esp32s3-n8-heltec-v3
@@ -67,3 +94,16 @@ jobs:
             build-esp32s3/SHA256SUMS
             build-esp32s3/release-notes.md
           if-no-files-found: error
+
+      - name: Publish build logs
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          cat env.log reconfigure.log build.log > espix-build-log.txt 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f espix-build-log.txt
+          if git diff --cached --quiet; then echo "no log to publish"; exit 0; fi
+          git commit -m "build log: run ${{ github.run_number }}"
+          git push origin HEAD:refs/heads/build-logs --force
