@@ -1,0 +1,52 @@
+name: Publish Heltec V3 N8 merged image
+
+# One-off: takes the artifact from the successful build (run 52274307489,
+# artifact 18041833160) and puts the merged image on a branch so it has a
+# plain anonymous download link. Does not rebuild anything.
+
+on:
+  push:
+    branches: [publish-merged]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/anotherdoesnm/espix/actions/artifacts/18041833160/zip" \
+            -o artifact.zip
+          unzip -o artifact.zip -d artifact
+          ls -l artifact
+          sha256sum artifact/espix-s3-full.bin artifact/espix-s3-minimal.bin
+
+      - name: Publish merged image to firmware branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan publish-tmp
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          mkdir -p firmware
+          cp artifact/espix-s3-full.bin firmware/espix-heltec-v3-n8-full.bin
+          cp artifact/espix-s3-minimal.bin firmware/espix-heltec-v3-n8-minimal.bin
+          (cd firmware && sha256sum espix-heltec-v3-n8-full.bin espix-heltec-v3-n8-minimal.bin > SHA256SUMS)
+          cat firmware/SHA256SUMS
+          git add -f firmware
+          git commit -m "Publish merged image from build run 52274307489"
+          git push --force origin HEAD:refs/heads/firmware/heltec-v3-n8
